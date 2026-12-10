@@ -7,3 +7,6 @@ __pycache__/
 *.db
 .ipynb_checkpoints/
 .vscode/
+
+# Raw datasets - keep large source files out of GitHub
+data/raw/
