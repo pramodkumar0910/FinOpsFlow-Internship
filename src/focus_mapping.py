@@ -50,7 +50,7 @@ FOCUS_MAPPING = {
     "ServiceCategory": {
         "aws": None,
         "azure": None,
-        "description": "Must be derived using a documented service-category mapping"
+       "description": "AWS uses a documented ProductCode mapping; Azure uses a ResourceId lookup from the supplied FOCUS reference dataset"
     },
 
     "Publisher": {
@@ -61,7 +61,7 @@ FOCUS_MAPPING = {
 
     "ChargeCategory": {
         "aws": "lineItem/LineItemType (Usage only in our synthetic dataset)",
-        "azure": "ChargeType (Usage and Purchase; UnusedSavingsPlan needs investigation)",
+        "azure": "ChargeType (Usage, Purchase, UnusedSavingsPlan mapped to Usage)",
         "description": "FOCUS classification of the nature of a charge"
     },
 
@@ -75,8 +75,47 @@ FOCUS_MAPPING = {
         "aws": "product/region",
         "azure": "ResourceLocation",
         "description": "Provider region identifier; Azure All Regions requires special handling"
+    },
+    "PricingQuantity": {
+    "aws": "lineItem/UsageAmount",
+    "azure": "Quantity",
+    "description": "Quantity of usage associated with the charge"
+},
+"PricingUnit": {
+    "aws": None,
+    "azure": "UnitOfMeasure",
+    "description": "Unit of measurement for the pricing quantity"
+},
+"BillingAccountName": {
+    "aws": None,
+    "azure": "BillingAccountName",
+    "description": "Name of the billing account"
+},
+    "ContractedCost": {
+        "aws": None,
+        "azure": None,
+        "description": "Contracted cost is unavailable in the current source mappings"
+    },
+
+    "ListCost": {
+        "aws": None,
+        "azure": None,
+        "description": "List price cost is unavailable in the current source mappings"
+    },
+
+    "InvoiceIssuer": {
+        "aws": None,
+        "azure": None,
+        "description": "Invoice issuer information is unavailable in the current source mappings"
+    },
+
+    "ChargeClass": {
+        "aws": None,
+        "azure": None,
+        "description": "Charge classification cannot be reliably determined from the current source mappings"
     }
 }
+
 
 
 CHARGE_CATEGORY_MAPPING = {

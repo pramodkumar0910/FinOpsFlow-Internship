@@ -1,32 +1,113 @@
 
 import pandas as pd
+from pathlib import Path
 
 from focus_mapping import (
     CHARGE_CATEGORY_MAPPING,
     SERVICE_CATEGORY_MAPPING
 )
 
+
+# --------------------------------------------------
+# FILE PATHS
+# --------------------------------------------------
+
 AWS_FILE = "data/processed/aws_cur_sample.parquet"
 AZURE_FILE = "data/processed/azure_cost_actual.parquet"
 
+AZURE_AMORTIZED_FILE = "data/raw/azure/EA-Cost-Amortized.csv"
+
+AZURE_FOCUS_REFERENCE_FILE = "data/raw/azure/EA-Cost-FOCUS_1.0.csv"
+
+
+# --------------------------------------------------
+# STEP 1: LOAD BILLING DATA
+# --------------------------------------------------
 
 def load_billing_data():
-    """Load AWS, Azure Actual, and Azure Amortized billing data."""
+    """Load AWS, Azure billing, and FOCUS reference data."""
 
     aws = pd.read_parquet(AWS_FILE)
+
     azure = pd.read_parquet(AZURE_FILE)
 
     amortized = pd.read_csv(
-        "data/raw/azure/EA-Cost-Amortized.csv",
+        AZURE_AMORTIZED_FILE,
+        low_memory=False
+    )
+
+    focus_reference = pd.read_csv(
+        AZURE_FOCUS_REFERENCE_FILE,
         low_memory=False
     )
 
     print("AWS records loaded:", len(aws))
     print("Azure Actual records loaded:", len(azure))
     print("Azure Amortized records loaded:", len(amortized))
+    print("Azure FOCUS reference records loaded:", len(focus_reference))
 
-    return aws, azure, amortized
+    return aws, azure, amortized, focus_reference
 
+
+# --------------------------------------------------
+# STEP 2: BUILD AZURE SERVICE CATEGORY LOOKUP
+# --------------------------------------------------
+
+def build_azure_service_category_mapping(focus_reference):
+    """
+    Build a ResourceId-to-ServiceCategory lookup
+    using the Azure FOCUS reference dataset.
+    """
+
+    reference = focus_reference[
+        ["ResourceId", "ServiceCategory"]
+    ].copy()
+
+    # Normalize ResourceIds to lowercase.
+    reference["ResourceIdKey"] = (
+        reference["ResourceId"].str.lower()
+    )
+
+    # Remove records without ResourceId or ServiceCategory.
+    reference = reference.dropna(
+        subset=["ResourceIdKey", "ServiceCategory"]
+    )
+
+    # Check for conflicting categories.
+    category_counts = (
+        reference.groupby("ResourceIdKey")["ServiceCategory"]
+        .nunique()
+    )
+
+    conflicts = category_counts[category_counts > 1]
+
+    if not conflicts.empty:
+        raise ValueError(
+            "Conflicting ServiceCategories found:\n"
+            f"{conflicts}"
+        )
+
+    # Remove duplicate ResourceId entries.
+    reference = reference.drop_duplicates(
+        subset=["ResourceIdKey"]
+    )
+
+    # Create lookup.
+    mapping = reference.set_index(
+        "ResourceIdKey"
+    )["ServiceCategory"]
+
+    print("\nAZURE SERVICE CATEGORY MAPPING")
+    print("==============================")
+    print("Unique ResourceIds:", len(mapping))
+    print("Conflicting ResourceIds:", len(conflicts))
+
+    return mapping
+
+
+# --------------------------------------------------
+# STEP 3: NORMALIZE AWS BILLING DATA
+# --------------------------------------------------
 
 def normalize_aws(aws):
     """Convert AWS billing columns into common FOCUS-style columns."""
@@ -35,46 +116,101 @@ def normalize_aws(aws):
 
     focus_aws["Provider"] = "AWS"
     focus_aws["Publisher"] = None
-    focus_aws["BillingAccountId"] = aws["lineItem/UsageAccountId"]
-    focus_aws["BilledCost"] = aws["lineItem/UnblendedCost"]
 
-    # Provisional mapping for our synthetic Usage-only dataset.
-    focus_aws["EffectiveCost"] = aws["lineItem/UnblendedCost"]
+    focus_aws["BillingAccountId"] = (
+        aws["lineItem/UsageAccountId"]
+    )
 
-    focus_aws["BillingCurrency"] = aws["lineItem/CurrencyCode"]
-    focus_aws["BillingPeriodStart"] = aws["bill/BillingPeriodStartDate"]
-    focus_aws["BillingPeriodEnd"] = aws["bill/BillingPeriodEndDate"]
-    focus_aws["ChargePeriodStart"] = aws["lineItem/UsageStartDate"]
-    focus_aws["ChargePeriodEnd"] = aws["lineItem/UsageEndDate"]
-    focus_aws["ServiceName"] = aws["product/ProductName"]
+    focus_aws["BilledCost"] = (
+        aws["lineItem/UnblendedCost"]
+    )
+
+    # Provisional mapping for synthetic Usage-only data.
+    focus_aws["EffectiveCost"] = (
+        aws["lineItem/UnblendedCost"]
+    )
+
+    focus_aws["BillingCurrency"] = (
+        aws["lineItem/CurrencyCode"]
+    )
+
+    focus_aws["BillingPeriodStart"] = (
+        aws["bill/BillingPeriodStartDate"]
+    )
+
+    focus_aws["BillingPeriodEnd"] = (
+        aws["bill/BillingPeriodEndDate"]
+    )
+
+    focus_aws["ChargePeriodStart"] = (
+        aws["lineItem/UsageStartDate"]
+    )
+
+    focus_aws["ChargePeriodEnd"] = (
+        aws["lineItem/UsageEndDate"]
+    )
+
+    focus_aws["ServiceName"] = (
+        aws["product/ProductName"]
+    )
 
     focus_aws["ServiceCategory"] = (
-        aws["lineItem/ProductCode"].map(SERVICE_CATEGORY_MAPPING["aws"])
+        aws["lineItem/ProductCode"].map(
+            SERVICE_CATEGORY_MAPPING["aws"]
+        )
     )
 
     focus_aws["ChargeCategory"] = (
-        aws["lineItem/LineItemType"].map({"Usage": "Usage"})
+        aws["lineItem/LineItemType"].map(
+            CHARGE_CATEGORY_MAPPING["aws"]
+        )
     )
+    focus_aws["PricingQuantity"] = aws["lineItem/UsageAmount"]
+    focus_aws["PricingUnit"] = None
 
     focus_aws["RegionId"] = aws["product/region"]
+
     focus_aws["ResourceId"] = None
     focus_aws["ResourceName"] = None
 
     return focus_aws
 
 
-def normalize_azure(azure):
+# --------------------------------------------------
+# STEP 4: NORMALIZE AZURE ACTUAL BILLING DATA
+# --------------------------------------------------
+
+def normalize_azure(azure, service_category_mapping):
     """Normalize Azure Actual Cost data."""
 
     focus_azure = pd.DataFrame(index=azure.index)
 
     focus_azure["Provider"] = "Microsoft"
     focus_azure["Publisher"] = azure["PublisherName"]
-    focus_azure["BillingAccountId"] = azure["BillingAccountId"]
-    focus_azure["BilledCost"] = azure["CostInBillingCurrency"]
-    focus_azure["BillingCurrency"] = azure["BillingCurrencyCode"]
-    focus_azure["BillingPeriodStart"] = azure["BillingPeriodStartDate"]
-    focus_azure["BillingPeriodEnd"] = azure["BillingPeriodEndDate"]
+
+    focus_azure["BillingAccountId"] = (
+        azure["BillingAccountId"]
+    )
+
+    focus_azure["BillingAccountName"] = (
+        azure["BillingAccountName"]
+    )
+
+    focus_azure["BilledCost"] = (
+        azure["CostInBillingCurrency"]
+    )
+
+    focus_azure["BillingCurrency"] = (
+        azure["BillingCurrencyCode"]
+    )
+
+    focus_azure["BillingPeriodStart"] = (
+        azure["BillingPeriodStartDate"]
+    )
+
+    focus_azure["BillingPeriodEnd"] = (
+        azure["BillingPeriodEndDate"]
+    )
 
     focus_azure["ChargePeriodStart"] = pd.to_datetime(
         azure["Date"],
@@ -82,40 +218,80 @@ def normalize_azure(azure):
     )
 
     focus_azure["ChargePeriodEnd"] = None
-    focus_azure["ServiceName"] = azure["ProductName"]
+
+    focus_azure["ServiceName"] = (
+        azure["ProductName"]
+    )
+
+    # Classify using the FOCUS ResourceId reference.
+    resource_id_keys = azure["ResourceId"].str.lower()
 
     focus_azure["ServiceCategory"] = (
-        azure["MeterCategory"].map(SERVICE_CATEGORY_MAPPING["azure"])
+        resource_id_keys.map(service_category_mapping)
     )
 
     focus_azure["ChargeCategory"] = (
-        azure["ChargeType"].map(CHARGE_CATEGORY_MAPPING["azure"])
+        azure["ChargeType"].map(
+            CHARGE_CATEGORY_MAPPING["azure"]
+        )
     )
 
+    focus_azure["PricingQuantity"] = azure["Quantity"]
+    focus_azure["PricingUnit"] = azure["UnitOfMeasure"]
+
     focus_azure["RegionId"] = azure["ResourceLocation"]
+
     focus_azure["ResourceId"] = azure["ResourceId"]
     focus_azure["ResourceName"] = azure["ResourceName"]
+
+    # Preserve additional Azure billing details.
+    focus_azure["ConsumedQuantity"] = azure["Quantity"]
+    focus_azure["ConsumedUnit"] = azure["UnitOfMeasure"]
+
+    focus_azure["SubAccountId"] = (
+    "/subscriptions/" + azure["SubscriptionId"].astype(str)
+).where(azure["SubscriptionId"].notna(), None)
+
+    focus_azure["SubAccountName"] = (
+        azure["SubscriptionName"]
+    )
+
+    focus_azure["x_ResourceGroupName"] = azure["ResourceGroup"]
+    focus_azure["x_SkuMeterId"] = azure["MeterId"]
+    focus_azure["x_SkuMeterName"] = azure["MeterName"]
+    focus_azure["x_SkuMeterSubcategory"] = azure["MeterSubCategory"]
 
     return focus_azure
 
 
-def normalize_azure_amortized(amortized):
+# --------------------------------------------------
+# STEP 5: NORMALIZE AZURE AMORTIZED BILLING DATA
+# --------------------------------------------------
+
+def normalize_azure_amortized(amortized, service_category_mapping):
     """Normalize Azure Amortized Cost data."""
 
     focus_azure_amortized = pd.DataFrame(index=amortized.index)
 
     focus_azure_amortized["Provider"] = "Microsoft"
-    focus_azure_amortized["Publisher"] = amortized["PublisherName"]
+
+    focus_azure_amortized["Publisher"] = (
+        amortized["PublisherName"]
+    )
 
     focus_azure_amortized["BillingAccountId"] = (
         amortized["BillingAccountId"]
+    )
+
+    focus_azure_amortized["BillingAccountName"] = (
+        amortized["BillingAccountName"]
     )
 
     focus_azure_amortized["EffectiveCost"] = (
         amortized["CostInBillingCurrency"]
     )
 
-    # No reliable record-level BilledCost mapping is established.
+    # No reliable record-level BilledCost mapping established.
     focus_azure_amortized["BilledCost"] = None
 
     focus_azure_amortized["BillingCurrency"] = (
@@ -137,13 +313,15 @@ def normalize_azure_amortized(amortized):
 
     focus_azure_amortized["ChargePeriodEnd"] = None
 
-    # Map service name and category.
-    focus_azure_amortized["ServiceName"] = amortized["ProductName"]
+    focus_azure_amortized["ServiceName"] = (
+        amortized["ProductName"]
+    )
+
+    # Classify using the FOCUS ResourceId reference.
+    resource_id_keys = amortized["ResourceId"].str.lower()
 
     focus_azure_amortized["ServiceCategory"] = (
-        amortized["MeterCategory"].map(
-            SERVICE_CATEGORY_MAPPING["azure"]
-        )
+        resource_id_keys.map(service_category_mapping)
     )
 
     # Identify unused Savings Plan records.
@@ -152,8 +330,7 @@ def normalize_azure_amortized(amortized):
         & (amortized["PricingModel"] == "SavingsPlan")
     )
 
-    # Correct the 19 unused Savings Plan records
-    # using the Microsoft FOCUS reference dataset.
+    # Correct the 19 unused Savings Plan records.
     focus_azure_amortized.loc[
         unused_savings_plan, "ServiceName"
     ] = "Azure Savings Plan for Compute"
@@ -167,6 +344,14 @@ def normalize_azure_amortized(amortized):
         amortized["ChargeType"].map(
             CHARGE_CATEGORY_MAPPING["azure"]
         )
+    )
+
+    focus_azure_amortized["PricingQuantity"] = (
+        amortized["Quantity"]
+    )
+
+    focus_azure_amortized["PricingUnit"] = (
+        amortized["UnitOfMeasure"]
     )
 
     # Preserve commitment discount information.
@@ -197,7 +382,6 @@ def normalize_azure_amortized(amortized):
         })
     )
 
-    # Derive Unused only for records identified by ChargeType.
     focus_azure_amortized["CommitmentDiscountStatus"] = None
 
     focus_azure_amortized.loc[
@@ -216,22 +400,107 @@ def normalize_azure_amortized(amortized):
         amortized["ResourceName"]
     )
 
+    # Preserve additional Azure billing details.
+    focus_azure_amortized["ConsumedQuantity"] = (
+        amortized["Quantity"]
+    )
+
+    focus_azure_amortized["ConsumedUnit"] = (
+        amortized["UnitOfMeasure"]
+    )
+
+    focus_azure_amortized["SubAccountId"] = (
+        "/subscriptions/" + amortized["SubscriptionId"].astype(str)
+    ).where(amortized["SubscriptionId"].notna(), None)
+
+    focus_azure_amortized["SubAccountName"] = (
+        amortized["SubscriptionName"]
+    )
+
+    focus_azure_amortized["x_ResourceGroupName"] = (
+        amortized["ResourceGroup"]
+    )
+
+    focus_azure_amortized["x_SkuMeterId"] = (
+        amortized["MeterId"]
+    )
+
+    focus_azure_amortized["x_SkuMeterName"] = (
+        amortized["MeterName"]
+    )
+
+    focus_azure_amortized["x_SkuMeterSubcategory"] = (
+        amortized["MeterSubCategory"]
+    )
+
     return focus_azure_amortized
 
 
+# --------------------------------------------------
+# STEP 6: MAIN EXECUTION
+# --------------------------------------------------
+
 if __name__ == "__main__":
 
-    # Step 1: Load source billing data.
-    aws, azure, amortized = load_billing_data()
+    # Load all four datasets.
+    aws, azure, amortized, focus_reference = load_billing_data()
 
-    # Step 2: Normalize all three datasets.
+    # Build the Azure ResourceId lookup once.
+    service_category_mapping = (
+        build_azure_service_category_mapping(focus_reference)
+    )
+
+    # Normalize all three billing datasets.
     focus_aws = normalize_aws(aws)
-    focus_azure = normalize_azure(azure)
-    focus_azure_amortized = normalize_azure_amortized(amortized)
 
-    # Step 3: Verify unused Savings Plan normalization.
+    focus_azure = normalize_azure(
+        azure,
+        service_category_mapping
+    )
+
+    focus_azure_amortized = normalize_azure_amortized(
+        amortized,
+        service_category_mapping
+    )
+
+    # --------------------------------------------------
+    # STEP 7: VALIDATE SERVICE CATEGORY MAPPING
+    # --------------------------------------------------
+
+    print("\nSERVICE CATEGORY MAPPING VALIDATION")
+    print("===================================")
+
+    for name, dataset in [
+        ("Azure Actual", focus_azure),
+        ("Azure Amortized", focus_azure_amortized)
+    ]:
+
+        mapped = dataset["ServiceCategory"].notna().sum()
+        unmapped = dataset["ServiceCategory"].isna().sum()
+
+        print(f"\n{name}")
+        print("Total records:", len(dataset))
+        print("Mapped records:", mapped)
+        print("Unmapped records:", unmapped)
+        print(
+            "Mapping coverage:",
+            round(mapped / len(dataset) * 100, 2),
+            "%"
+        )
+
+        print("\nCategory distribution:")
+        print(
+            dataset["ServiceCategory"].value_counts(
+                dropna=False
+            ).to_string()
+        )
+
+    # --------------------------------------------------
+    # STEP 8: VERIFY UNUSED SAVINGS PLAN
+    # --------------------------------------------------
+
     print("\nUNUSED SAVINGS PLAN NORMALIZATION CHECK")
-    print("========================================")
+    print("=======================================")
 
     unused_records = focus_azure_amortized[
         amortized["ChargeType"] == "UnusedSavingsPlan"
@@ -280,11 +549,13 @@ if __name__ == "__main__":
 
     print("Total EffectiveCost:", unused_records["EffectiveCost"].sum())
 
-    # Step 4: Inspect unmapped Azure Amortized values.
-    print("\nUNMAPPED AZURE AMORTIZED VALUES")
+    # --------------------------------------------------
+    # STEP 9: INSPECT UNMAPPED CHARGE CATEGORIES
+    # --------------------------------------------------
+
+    print("\nUNMAPPED CHARGE CATEGORY VALUES")
     print("================================")
 
-    print("\nOriginal ChargeType values:")
     print(
         amortized.loc[
             focus_azure_amortized["ChargeCategory"].isnull(),
@@ -292,92 +563,58 @@ if __name__ == "__main__":
         ].value_counts(dropna=False)
     )
 
-    print("\nOriginal MeterCategory values:")
-    print(
-        amortized.loc[
-            focus_azure_amortized["ServiceCategory"].isnull(),
-            "MeterCategory"
-        ].value_counts(dropna=False)
-    )
+    # --------------------------------------------------
+    # STEP 10: COMBINE AWS AND AZURE ACTUAL ONLY
+    # --------------------------------------------------
 
-    # Step 5: Inspect unmapped record details.
-    print("\nUNMAPPED RECORD DETAILS")
-    print("=======================")
-
-    unmapped_records = amortized[
-        focus_azure_amortized["ChargeCategory"].isnull()
-    ]
-
-    columns_to_inspect = [
-        "Date",
-        "ProductName",
-        "ChargeType",
-        "PricingModel",
-        "CostInBillingCurrency",
-        "Quantity",
-        "ResourceId",
-        "benefitName"
-    ]
-
-    print(
-        unmapped_records[columns_to_inspect].to_string(index=False)
-    )
-
-    # Step 6: Combine AWS and Azure Actual data only.
-    # Amortized data remains a separate cost view.
+    # Amortized remains a separate cost view.
     focus_combined = pd.concat(
         [focus_aws, focus_azure],
         ignore_index=True
     )
 
-    # Step 7: Display AWS normalization results.
-    print("\nAWS FOCUS NORMALIZATION")
-    print("=======================")
+    # --------------------------------------------------
+    # STEP 11: DISPLAY NORMALIZATION RESULTS
+    # --------------------------------------------------
 
-    print("Rows:", len(focus_aws))
-    print("Columns:", len(focus_aws.columns))
-    print("\nNull values:")
-    print(focus_aws.isnull().sum())
+    for name, dataset in [
+        ("AWS", focus_aws),
+        ("AZURE ACTUAL", focus_azure),
+        ("AZURE AMORTIZED", focus_azure_amortized)
+    ]:
 
-    # Step 8: Display Azure Actual normalization results.
-    print("\nAZURE ACTUAL FOCUS NORMALIZATION")
-    print("================================")
+        print(f"\n{name} NORMALIZATION")
+        print("=" * (len(name) + 14))
 
-    print("Rows:", len(focus_azure))
-    print("Columns:", len(focus_azure.columns))
-    print("\nSample records:")
-    print(focus_azure.head())
-    print("\nNull values:")
-    print(focus_azure.isnull().sum())
+        print("Rows:", len(dataset))
+        print("Columns:", len(dataset.columns))
 
-    # Step 9: Display Azure Amortized normalization results.
-    print("\nAZURE AMORTIZED FOCUS NORMALIZATION")
-    print("===================================")
+        print("\nSample records:")
+        print(dataset.head())
 
-    print("Rows:", len(focus_azure_amortized))
-    print("Columns:", len(focus_azure_amortized.columns))
-    print("\nSample records:")
-    print(focus_azure_amortized.head())
-    print("\nNull values:")
-    print(focus_azure_amortized.isnull().sum())
+        print("\nNull values:")
+        print(dataset.isnull().sum())
 
-    # Step 10: Display combined dataset information.
+    # --------------------------------------------------
+    # STEP 12: COMBINED DATA VALIDATION
+    # --------------------------------------------------
+
     print("\nCOMBINED FOCUS DATA")
     print("===================")
 
     print("Total rows:", len(focus_combined))
     print("Total columns:", len(focus_combined.columns))
+
     print("\nProvider distribution:")
     print(focus_combined["Provider"].value_counts())
-
-    # Step 11: Validate combined dataset.
-    print("\nCOMBINED DATA VALIDATION")
-    print("========================")
 
     print("\nMissing values:")
     print(focus_combined.isnull().sum())
 
-    # Step 12: Analyze identical normalized rows.
+    # --------------------------------------------------
+    # STEP 13: DUPLICATE ANALYSIS
+    # --------------------------------------------------
+
     print("\nDUPLICATE ANALYSIS BY PROVIDER")
     print("==============================")
 
@@ -389,15 +626,48 @@ if __name__ == "__main__":
 
         print(f"\nProvider: {provider}")
         print("Total records:", len(provider_data))
+
         print(
             "Identical normalized rows:",
             provider_data.duplicated().sum()
         )
 
-    # Step 13: Calculate total billed cost by provider.
+    # --------------------------------------------------
+    # STEP 14: TOTAL BILLED COST BY PROVIDER
+    # --------------------------------------------------
+
     print("\nTOTAL BILLED COST BY PROVIDER")
     print("=============================")
 
     print(
         focus_combined.groupby("Provider")["BilledCost"].sum()
     )
+
+    # --------------------------------------------------
+    # STEP 15: SAVE NORMALIZED DATASETS
+    # --------------------------------------------------
+
+    output_dir = Path("data/processed")
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    focus_aws.to_parquet(
+        output_dir / "aws_focus_normalized.parquet",
+        index=False
+    )
+
+    focus_azure.to_parquet(
+        output_dir / "azure_actual_focus_normalized.parquet",
+        index=False
+    )
+
+    focus_azure_amortized.to_parquet(
+        output_dir / "azure_amortized_focus_normalized.parquet",
+        index=False
+    )
+
+    print("\nNORMALIZED DATASETS SAVED")
+    print("=========================")
+
+    print("AWS: aws_focus_normalized.parquet")
+    print("Azure Actual: azure_actual_focus_normalized.parquet")
+    print("Azure Amortized: azure_amortized_focus_normalized.parquet")
