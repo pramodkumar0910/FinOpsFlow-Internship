@@ -219,6 +219,42 @@ def inspect_commitment_pricing():
 
 
 
+def inspect_missing_focus_fields():
+    azure = pd.read_csv(
+        "data/raw/azure/EA-Cost-Actual.csv",
+        low_memory=False
+    )
+
+    columns_to_inspect = [
+        "BillingAccountName",
+        "InvoiceSectionName",
+        "AdditionalInfo",
+        "Quantity",
+        "UnitOfMeasure",
+        "EffectivePrice",
+        "UnitPrice",
+        "PayGPrice",
+        "CostInBillingCurrency",
+        "ProductName",
+        "MeterName",
+        "MeterCategory",
+        "ChargeType",
+        "PricingModel"
+    ]
+
+    print("\nAZURE SOURCE FIELD INSPECTION")
+    print("=============================")
+
+    for column in columns_to_inspect:
+        print(f"\n{column}")
+
+        if column in azure.columns:
+            print("Non-null values:", azure[column].notna().sum())
+            print("Sample values:")
+            print(azure[column].dropna().unique()[:5])
+        else:
+            print("Column not found")
+
 def main():
     inspect_aws_columns()
     inspect_azure_columns()
@@ -228,6 +264,7 @@ def main():
     inspect_azure_cost_categories()
     inspect_additional_mapping_fields()
     inspect_commitment_pricing()
+    inspect_missing_focus_fields()
 
 
 if __name__ == "__main__":

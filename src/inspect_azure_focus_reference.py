@@ -140,3 +140,36 @@ columns = [
 
 print("Source records:", len(unused_source))
 print(unused_source[columns].to_string(index=False))
+
+print("\nFOCUS REFERENCE: IMPORTANT FIELD CHECK")
+print("======================================")
+
+fields_to_check = [
+    "SkuId",
+    "SkuPriceId",
+    "ChargeDescription",
+    "ConsumedQuantity",
+    "ConsumedUnit",
+    "ContractedUnitPrice",
+    "PricingCategory",
+    "SubAccountId",
+    "SubAccountName",
+    "CommitmentDiscountId",
+    "CommitmentDiscountName",
+    "CommitmentDiscountType",
+    "CommitmentDiscountStatus",
+    "x_ResourceGroupName",
+    "x_SkuMeterId",
+    "x_SkuMeterName",
+    "x_SkuMeterSubcategory"
+]
+
+for field in fields_to_check:
+    if field in focus.columns:
+        print(f"\n{field}")
+        print("Non-null records:", focus[field].notna().sum())
+        print("Unique values:", focus[field].nunique(dropna=True))
+        print("Sample values:")
+        print(focus[field].dropna().head(3).tolist())
+    else:
+        print(f"\n{field}: NOT AVAILABLE")
