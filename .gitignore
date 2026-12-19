@@ -10,3 +10,7 @@ __pycache__/
 
 # Raw datasets - keep large source files out of GitHub
 data/raw/
+# Local datasets and generated investigation outputs
+data/
+azure_ambiguous_meters.txt
+azure_ambiguous_summary.txt
