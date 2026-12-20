@@ -134,25 +134,33 @@ def normalize_aws(aws):
         aws["lineItem/CurrencyCode"]
     )
 
-    focus_aws["BillingPeriodStart"] = (
-        aws["bill/BillingPeriodStartDate"]
-    )
+    focus_aws["BillingPeriodStart"] = pd.to_datetime(
+    aws["bill/BillingPeriodStartDate"],
+    utc=True
+)
 
-    focus_aws["BillingPeriodEnd"] = (
-        aws["bill/BillingPeriodEndDate"]
-    )
+    focus_aws["BillingPeriodEnd"] = pd.to_datetime(
+    aws["bill/BillingPeriodEndDate"],
+    utc=True
+)
 
-    focus_aws["ChargePeriodStart"] = (
-        aws["lineItem/UsageStartDate"]
-    )
+    focus_aws["ChargePeriodStart"] = pd.to_datetime(
+    aws["lineItem/UsageStartDate"],
+    utc=True
+)
 
-    focus_aws["ChargePeriodEnd"] = (
-        aws["lineItem/UsageEndDate"]
-    )
+    focus_aws["ChargePeriodEnd"] = pd.to_datetime(
+    aws["lineItem/UsageEndDate"],
+    utc=True
+)
 
     focus_aws["ServiceName"] = (
         aws["product/ProductName"]
     )
+
+    focus_aws["ChargeDescription"] = (
+    aws["lineItem/UsageType"]
+)
 
     focus_aws["ServiceCategory"] = (
         aws["lineItem/ProductCode"].map(
@@ -172,6 +180,9 @@ def normalize_aws(aws):
 
     focus_aws["ResourceId"] = None
     focus_aws["ResourceName"] = None
+    focus_aws["ChargeClass"] = pd.Series(
+    pd.NA, index=focus_aws.index, dtype="string"
+)
 
     return focus_aws
 
@@ -179,6 +190,7 @@ def normalize_aws(aws):
 # --------------------------------------------------
 # STEP 4: NORMALIZE AZURE ACTUAL BILLING DATA
 # --------------------------------------------------
+
 
 def normalize_azure(azure, service_category_mapping):
     """Normalize Azure Actual Cost data."""
@@ -189,7 +201,7 @@ def normalize_azure(azure, service_category_mapping):
     focus_azure["Publisher"] = azure["PublisherName"]
 
     focus_azure["BillingAccountId"] = (
-        azure["BillingAccountId"]
+        azure["BillingAccountId"].astype("string")
     )
 
     focus_azure["BillingAccountName"] = (
@@ -204,26 +216,38 @@ def normalize_azure(azure, service_category_mapping):
         azure["BillingCurrencyCode"]
     )
 
-    focus_azure["BillingPeriodStart"] = (
-        azure["BillingPeriodStartDate"]
+    focus_azure["BillingPeriodStart"] = pd.to_datetime(
+        azure["BillingPeriodStartDate"],
+        format="%m/%d/%Y",
+        utc=True
     )
 
     focus_azure["BillingPeriodEnd"] = (
-        azure["BillingPeriodEndDate"]
+        pd.to_datetime(
+            azure["BillingPeriodEndDate"],
+            format="%m/%d/%Y",
+            utc=True
+        ) + pd.Timedelta(days=1)
     )
 
     focus_azure["ChargePeriodStart"] = pd.to_datetime(
         azure["Date"],
-        format="%m/%d/%Y"
+        format="%m/%d/%Y",
+        utc=True
     )
 
-    focus_azure["ChargePeriodEnd"] = None
+    focus_azure["ChargePeriodEnd"] = (
+        focus_azure["ChargePeriodStart"] + pd.Timedelta(days=1)
+    )
 
     focus_azure["ServiceName"] = (
         azure["ProductName"]
     )
 
-    # Classify using the FOCUS ResourceId reference.
+    focus_azure["ChargeDescription"] = (
+    azure["ProductName"]
+)
+
     resource_id_keys = azure["ResourceId"].str.lower()
 
     focus_azure["ServiceCategory"] = (
@@ -244,13 +268,12 @@ def normalize_azure(azure, service_category_mapping):
     focus_azure["ResourceId"] = azure["ResourceId"]
     focus_azure["ResourceName"] = azure["ResourceName"]
 
-    # Preserve additional Azure billing details.
     focus_azure["ConsumedQuantity"] = azure["Quantity"]
     focus_azure["ConsumedUnit"] = azure["UnitOfMeasure"]
 
     focus_azure["SubAccountId"] = (
-    "/subscriptions/" + azure["SubscriptionId"].astype(str)
-).where(azure["SubscriptionId"].notna(), None)
+        "/subscriptions/" + azure["SubscriptionId"].astype("string")
+    ).where(azure["SubscriptionId"].notna(), None)
 
     focus_azure["SubAccountName"] = (
         azure["SubscriptionName"]
@@ -260,8 +283,12 @@ def normalize_azure(azure, service_category_mapping):
     focus_azure["x_SkuMeterId"] = azure["MeterId"]
     focus_azure["x_SkuMeterName"] = azure["MeterName"]
     focus_azure["x_SkuMeterSubcategory"] = azure["MeterSubCategory"]
+    focus_azure["ChargeClass"] = pd.Series(
+    pd.NA, index=focus_azure.index, dtype="string"
+)
 
     return focus_azure
+
 
 
 # --------------------------------------------------
@@ -280,8 +307,8 @@ def normalize_azure_amortized(amortized, service_category_mapping):
     )
 
     focus_azure_amortized["BillingAccountId"] = (
-        amortized["BillingAccountId"]
-    )
+    amortized["BillingAccountId"].astype("string")
+)
 
     focus_azure_amortized["BillingAccountName"] = (
         amortized["BillingAccountName"]
@@ -292,30 +319,48 @@ def normalize_azure_amortized(amortized, service_category_mapping):
     )
 
     # No reliable record-level BilledCost mapping established.
-    focus_azure_amortized["BilledCost"] = None
+    focus_azure_amortized["BilledCost"] = pd.Series(
+    pd.NA,
+    index=focus_azure_amortized.index,
+    dtype="Float64"
+)
 
     focus_azure_amortized["BillingCurrency"] = (
         amortized["BillingCurrencyCode"]
     )
 
-    focus_azure_amortized["BillingPeriodStart"] = (
-        amortized["BillingPeriodStartDate"]
-    )
+    focus_azure_amortized["BillingPeriodStart"] = pd.to_datetime(
+    amortized["BillingPeriodStartDate"],
+    format="%m/%d/%Y",
+    utc=True
+)
 
     focus_azure_amortized["BillingPeriodEnd"] = (
-        amortized["BillingPeriodEndDate"]
-    )
+    pd.to_datetime(
+        amortized["BillingPeriodEndDate"],
+        format="%m/%d/%Y",
+        utc=True
+    ) + pd.Timedelta(days=1)
+)
 
     focus_azure_amortized["ChargePeriodStart"] = pd.to_datetime(
-        amortized["Date"],
-        format="%m/%d/%Y"
-    )
+    amortized["Date"],
+    format="%m/%d/%Y",
+    utc=True
+)
 
-    focus_azure_amortized["ChargePeriodEnd"] = None
+    focus_azure_amortized["ChargePeriodEnd"] = (
+    focus_azure_amortized["ChargePeriodStart"]
+    + pd.Timedelta(days=1)
+)
 
     focus_azure_amortized["ServiceName"] = (
         amortized["ProductName"]
     )
+
+    focus_azure_amortized["ChargeDescription"] = (
+    amortized["ProductName"]
+)
 
     # Classify using the FOCUS ResourceId reference.
     resource_id_keys = amortized["ResourceId"].str.lower()
@@ -432,6 +477,9 @@ def normalize_azure_amortized(amortized, service_category_mapping):
     focus_azure_amortized["x_SkuMeterSubcategory"] = (
         amortized["MeterSubCategory"]
     )
+    focus_azure_amortized["ChargeClass"] = pd.Series(
+    pd.NA, index=focus_azure_amortized.index, dtype="string"
+)
 
     return focus_azure_amortized
 

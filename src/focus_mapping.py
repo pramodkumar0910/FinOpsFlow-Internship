@@ -91,6 +91,17 @@ FOCUS_MAPPING = {
     "azure": "BillingAccountName",
     "description": "Name of the billing account"
 },
+    "ChargeDescription": {
+        "aws": "lineItem/UsageType (candidate)",
+        "azure": "ProductName (candidate)",
+        "description": "Description of the charge; candidate source fields require validation"
+    },
+
+    "ChargePeriodEnd": {
+        "aws": "lineItem/UsageEndDate",
+        "azure": "Date + 1 day (date-level granularity)",
+        "description": "Exclusive end of the charge period"
+    },
     "ContractedCost": {
         "aws": None,
         "azure": None,
