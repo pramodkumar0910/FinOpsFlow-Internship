@@ -1,0 +1,16 @@
+version: 2
+
+sources:
+  - name: finopsflow
+    schema: main
+    description: "Existing FinOpsFlow billing data stored in DuckDB"
+
+    tables:
+      - name: aws_billing
+        description: "Normalized AWS billing data"
+
+      - name: azure_actual
+        description: "Normalized Azure actual cost data"
+
+      - name: azure_amortized
+        description: "Normalized Azure amortized cost data"

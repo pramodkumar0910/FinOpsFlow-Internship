@@ -14,3 +14,9 @@ data/raw/
 data/
 azure_ambiguous_meters.txt
 azure_ambiguous_summary.txt
+# dbt generated files
+finopsflow_dbt/target/
+finopsflow_dbt/logs/
+
+# Project logs
+logs/

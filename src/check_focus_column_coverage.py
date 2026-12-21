@@ -7,8 +7,7 @@ files = {
     "Azure Amortized": "data/processed/azure_amortized_focus_normalized.parquet"
 }
 
-focus_columns = [
-    "AvailabilityZone",
+mandatory_columns = [
     "BilledCost",
     "BillingAccountId",
     "BillingAccountName",
@@ -18,9 +17,21 @@ focus_columns = [
     "ChargeCategory",
     "ChargeClass",
     "ChargeDescription",
-    "ChargeFrequency",
     "ChargePeriodEnd",
     "ChargePeriodStart",
+    "ContractedCost",
+    "EffectiveCost",
+    "InvoiceIssuer",
+    "ListCost",
+    "PricingQuantity",
+    "PricingUnit",
+    "Provider",
+    "Publisher",
+    "ServiceCategory",
+    "ServiceName"
+]
+
+conditional_columns = [
     "CommitmentDiscountCategory",
     "CommitmentDiscountId",
     "CommitmentDiscountName",
@@ -28,37 +39,61 @@ focus_columns = [
     "CommitmentDiscountType",
     "ConsumedQuantity",
     "ConsumedUnit",
-    "ContractedCost",
     "ContractedUnitPrice",
-    "EffectiveCost",
-    "EffectivePrice",
-    "InvoiceIssuerName",
-    "ListCost",
     "ListUnitPrice",
     "PricingCategory",
-    "PricingQuantity",
-    "PricingUnit",
-    "ProviderName",
-    "Publisher",
     "RegionId",
     "RegionName",
     "ResourceId",
     "ResourceName",
     "ResourceType",
-    "ServiceCategory",
-    "ServiceName",
     "SkuId",
     "SkuPriceId",
     "SubAccountId",
-    "SubAccountName"
+    "SubAccountName",
+    "Tags"
 ]
 
+recommended_columns = [
+    "AvailabilityZone",
+    "ChargeFrequency"
+]
+
+focus_columns = (
+    mandatory_columns
+    + conditional_columns
+    + recommended_columns
+)
+
 for dataset_name, path in files.items():
+
     df = pd.read_parquet(path)
 
     print(f"\n{dataset_name}")
-    print("=" * 65)
+    print("=" * 75)
+
+    present_count = 0
+    missing_count = 0
 
     for column in focus_columns:
-        status = "PRESENT" if column in df.columns else "MISSING"
-        print(f"{column:<30} {status}")
+
+        if column in df.columns:
+            status = "PRESENT"
+            present_count += 1
+        else:
+            status = "MISSING"
+            missing_count += 1
+
+        if column in mandatory_columns:
+            requirement = "MANDATORY"
+        elif column in conditional_columns:
+            requirement = "CONDITIONAL"
+        else:
+            requirement = "RECOMMENDED"
+
+        print(f"{column:<30} {requirement:<15} {status}")
+
+    print("\nColumn coverage:")
+    print(f"Total FOCUS columns: {len(focus_columns)}")
+    print(f"Present: {present_count}")
+    print(f"Missing: {missing_count}")

@@ -383,6 +383,9 @@ def normalize_azure_amortized(amortized, service_category_mapping):
     focus_azure_amortized.loc[
         unused_savings_plan, "ServiceCategory"
     ] = "Compute"
+    focus_azure_amortized.loc[
+    unused_savings_plan, "ChargeDescription"
+] = pd.NA
 
     # Map ChargeCategory.
     focus_azure_amortized["ChargeCategory"] = (
