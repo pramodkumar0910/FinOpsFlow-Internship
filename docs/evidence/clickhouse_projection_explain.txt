@@ -1,0 +1,18 @@
+Output: toStartOfMonth(ChargePeriodStart), sum(EffectiveCost)
+
+Sorting (Sorting for ORDER BY)
+│  Sort description: toStartOfMonth(ChargePeriodStart) ASC
+└──Aggregating
+   │  Keys: toStartOfMonth(ChargePeriodStart)
+   │  Aggregates: sum(EffectiveCost)
+   │  Skip merging: 0
+   └──ReadFromMergeTree (monthly_costs_projection)
+         Read type: Default
+         Parts: 47 | Granules: 47
+         Output: toStartOfMonth(ChargePeriodStart), sum(EffectiveCost)
+         Indexes:
+           PrimaryKey
+             Condition: true
+             Parts: 47/47
+             Granules: 47/47
+           Ranges: 47

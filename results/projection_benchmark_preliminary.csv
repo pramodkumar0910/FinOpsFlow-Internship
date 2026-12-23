@@ -1,0 +1,15 @@
+Mode,Run,Execution_Time_Seconds
+Without Projection,1,0.881095
+Without Projection,2,1.700683
+Without Projection,3,0.936064
+Without Projection,4,0.871959
+Without Projection,5,1.470385
+Without Projection,6,1.169459
+Without Projection,7,1.414910
+With Projection,1,0.219864
+With Projection,2,0.221139
+With Projection,3,0.504512
+With Projection,4,0.376522
+With Projection,5,0.505685
+With Projection,6,0.303880
+With Projection,7,0.479899

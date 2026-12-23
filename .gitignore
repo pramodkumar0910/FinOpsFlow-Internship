@@ -20,3 +20,5 @@ finopsflow_dbt/logs/
 
 # Project logs
 logs/
+
+clickhouse_data/
