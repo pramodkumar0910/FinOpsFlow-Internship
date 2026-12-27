@@ -1,9 +1,10 @@
+
 version: 2
 
 sources:
   - name: finopsflow
     schema: main
-    description: "Existing FinOpsFlow billing data stored in DuckDB"
+    description: "FinOpsFlow billing and simulated SaaS telemetry data stored in DuckDB"
 
     tables:
       - name: aws_billing
@@ -14,3 +15,15 @@ sources:
 
       - name: azure_amortized
         description: "Normalized Azure amortized cost data"
+
+      - name: saas_users
+        description: "Simulated SaaS user profiles"
+
+      - name: saas_plans
+        description: "Simulated SaaS subscription plans"
+
+      - name: saas_subscriptions
+        description: "Simulated Premium subscription history, including upgrades, cancellations and re-subscriptions"
+
+      - name: saas_activity_events
+        description: "Synthetic SaaS product activity events with simulated usage points"
