@@ -27,3 +27,6 @@ sources:
 
       - name: saas_activity_events
         description: "Synthetic SaaS product activity events with simulated usage points"
+
+      - name: dau_activity_events
+        description: "Cleaned synthetic SaaS activity events used for daily active user analysis"
