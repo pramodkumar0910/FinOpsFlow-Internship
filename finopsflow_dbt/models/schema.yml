@@ -35,3 +35,83 @@ models:
       - name: total_records
         tests:
           - not_null
+
+  - name: stg_dau_activity_events
+    description: "Standardized synthetic SaaS activity events for DAU analysis"
+    columns:
+      - name: event_id
+        tests:
+          - unique
+          - not_null
+
+      - name: user_id
+        tests:
+          - not_null
+
+      - name: event_date
+        tests:
+          - not_null
+
+  - name: stg_dau_user_activity
+    description: "One record per active user per date"
+    columns:
+      - name: user_id
+        tests:
+          - not_null
+
+      - name: activity_date
+        tests:
+          - not_null
+  - name: daily_unit_economics
+    description: "Daily shared cloud cost and equal cost allocation per active user"
+    columns:
+      - name: provider
+        tests:
+          - not_null
+
+      - name: cost_date
+        tests:
+          - not_null
+
+      - name: daily_shared_cost
+        tests:
+          - not_null
+
+      - name: daily_active_users
+        tests:
+          - not_null
+
+      - name: daily_cost_per_active_user
+        tests:
+          - not_null
+
+      - name: unallocated_shared_cost
+        tests:
+          - not_null
+
+  - name: monthly_unit_economics
+    description: "Monthly shared cloud costs and cost per distinct active user"
+    columns:
+      - name: provider
+        tests:
+          - not_null
+
+      - name: cost_month
+        tests:
+          - not_null
+
+      - name: monthly_shared_cost
+        tests:
+          - not_null
+
+      - name: monthly_active_users
+        tests:
+          - not_null
+
+      - name: monthly_cost_per_active_user
+        tests:
+          - not_null
+
+      - name: monthly_unallocated_cost
+        tests:
+          - not_null
