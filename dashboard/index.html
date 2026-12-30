@@ -1,0 +1,663 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FinOpsFlow | Cloud Cost Analytics</title>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6fb;
+            color: #202938;
+        }
+
+        header {
+            background: #172554;
+            color: white;
+            padding: 22px 35px;
+        }
+
+        header h1 {
+            font-size: 25px;
+            margin-bottom: 6px;
+        }
+
+        header p {
+            color: #cbd5e1;
+            font-size: 14px;
+        }
+
+        main {
+            padding: 28px 35px;
+            max-width: 1500px;
+            margin: auto;
+        }
+
+        .section-title {
+            margin-bottom: 18px;
+            font-size: 20px;
+        }
+
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 18px;
+            margin-bottom: 30px;
+        }
+
+        .kpi-card {
+            background: white;
+            padding: 22px;
+            border-radius: 12px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+
+        .kpi-card p {
+            color: #64748b;
+            font-size: 13px;
+            margin-bottom: 12px;
+        }
+
+        .kpi-card h2 {
+            font-size: 25px;
+            color: #172554;
+        }
+
+        .chart-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 22px;
+        }
+
+        .chart-card {
+            background: white;
+            padding: 22px;
+            border-radius: 12px;
+            min-width: 0;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+
+        .chart-card h3 {
+            margin-bottom: 20px;
+            font-size: 16px;
+        }
+
+        .chart-container {
+            height: 300px;
+            position: relative;
+        }
+
+        #status {
+            color: #64748b;
+            font-size: 13px;
+            margin-bottom: 18px;
+        }
+
+        footer {
+            text-align: center;
+            color: #64748b;
+            padding: 25px;
+            font-size: 12px;
+        }
+
+        @media (max-width: 900px) {
+            .kpi-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .chart-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 500px) {
+            main {
+                padding: 20px 15px;
+            }
+
+            .kpi-grid {
+                grid-template-columns: 1fr;
+            }
+
+            header {
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>FinOpsFlow</h1>
+    <p>Cloud Cost Analytics and Optimization Platform</p>
+</header>
+
+<main>
+
+    <h2 class="section-title">Dashboard Overview</h2>
+
+    <p id="status">Connecting to FinOpsFlow API...</p>
+
+    <section class="kpi-grid">
+
+        <div class="kpi-card">
+            <p>Total Effective Cloud Cost</p>
+            <h2 id="totalCost">Loading...</h2>
+        </div>
+
+        <div class="kpi-card">
+            <p>Cloud Providers</p>
+            <h2 id="providerCount">Loading...</h2>
+        </div>
+
+        <div class="kpi-card">
+            <p>Latest Simulated DAU</p>
+            <h2 id="latestDau">Loading...</h2>
+        </div>
+
+        <div class="kpi-card">
+            <p>Average Daily Cost</p>
+            <h2 id="averageCost">Loading...</h2>
+        </div>
+
+    </section>
+
+    <h2 class="section-title">Cloud Cost Analytics</h2>
+
+    <section class="chart-grid">
+
+        <div class="chart-card">
+            <h3>Daily Cloud Spending</h3>
+            <div class="chart-container">
+                <canvas id="dailyCostChart"></canvas>
+            </div>
+        </div>
+
+        <div class="chart-card">
+            <h3>Cost by Cloud Provider</h3>
+            <div class="chart-container">
+                <canvas id="providerChart"></canvas>
+            </div>
+        </div>
+
+        <div class="chart-card">
+            <h3>Cost by Service Category</h3>
+            <div class="chart-container">
+                <canvas id="serviceChart"></canvas>
+            </div>
+        </div>
+
+        <div class="chart-card">
+            <h3>Daily Active Users (Simulated SaaS Telemetry)</h3>
+            <div class="chart-container">
+                <canvas id="dauChart"></canvas>
+            </div>
+        </div>
+        <div class="chart-card">
+            <h3>Daily Cost per Active User</h3>
+            <div class="chart-container">
+                <canvas id="dailyUnitChart"></canvas>
+            </div>
+        </div>
+        
+        <div class="chart-card">
+            <h3>Monthly Cost per Active User</h3>
+            <div class="chart-container">
+                <canvas id="monthlyUnitChart"></canvas>
+            </div>
+        </div>
+
+        <div class="chart-card">
+            <h3>Monthly Cloud Spending</h3>
+            <div class="chart-container">
+                <canvas id="monthlyCostChart"></canvas>
+            </div>
+        </div>
+
+        <div class="chart-card">
+            <h3>Cloud Spending by Account</h3>
+            <div class="chart-container">
+                <canvas id="accountCostChart"></canvas>
+            </div>
+        </div>
+
+    </section>
+
+</main>
+
+<footer>
+    FinOpsFlow | Cloud Cost Analytics Dashboard
+</footer>
+
+<script>
+    const API = "http://127.0.0.1:8000";
+
+    async function getData(endpoint) {
+        const response = await fetch(API + endpoint);
+
+        if (!response.ok) {
+            throw new Error("API request failed: " + endpoint);
+        }
+
+        return await response.json();
+    }
+
+    function formatCurrency(value) {
+        return "$" + Number(value).toLocaleString(
+            "en-US",
+            { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+        );
+    }
+
+    async function loadDashboard() {
+        try {
+            
+const [
+    dailyCosts,
+    providerCosts,
+    serviceCosts,
+    dauData,
+    dailyUnitData,
+    monthlyUnitData,
+    accountCosts
+] = await Promise.all([
+    getData("/api/daily-costs"),
+    getData("/api/provider-costs"),
+    getData("/api/service-costs"),
+    getData("/api/dau"),
+    getData("/api/daily-unit-economics"),
+    getData("/api/monthly-unit-economics"),
+    getData("/api/account-costs")
+]);
+
+
+            // KPI calculations
+
+            const totalCost = providerCosts.reduce(
+                (sum, item) => sum + Number(item.effective_cost || 0),
+                0
+            );
+
+            const dailyTotals = {};
+
+            dailyCosts.forEach(item => {
+                const date = item.cost_date;
+
+                dailyTotals[date] =
+                    (dailyTotals[date] || 0) +
+                    Number(item.effective_cost || 0);
+            });
+
+            const dailyValues = Object.values(dailyTotals);
+
+            const averageCost = dailyValues.length
+                ? dailyValues.reduce((sum, value) => sum + value, 0)
+                    / dailyValues.length
+                : 0;
+
+            const latestDau = dauData.length
+                ? dauData[dauData.length - 1].daily_active_users
+                : 0;
+
+            document.getElementById("totalCost").textContent =
+                formatCurrency(totalCost);
+
+            document.getElementById("providerCount").textContent =
+                providerCosts.length;
+
+            document.getElementById("latestDau").textContent =
+                Number(latestDau).toLocaleString();
+
+            document.getElementById("averageCost").textContent =
+                formatCurrency(averageCost);
+
+            // Daily cloud spending chart
+
+            
+// Daily cloud spending chart — separate provider series
+
+const dates = [
+    ...new Set(dailyCosts.map(item => item.cost_date))
+].sort();
+
+const providers = [
+    ...new Set(dailyCosts.map(item => item.provider))
+];
+
+const providerColors = {
+    AWS: "#2563eb",
+    Microsoft: "#f43f5e"
+};
+
+new Chart(document.getElementById("dailyCostChart"), {
+    type: "line",
+    data: {
+        labels: dates,
+        datasets: providers.map(provider => ({
+            label: provider,
+            data: dates.map(date => {
+                const record = dailyCosts.find(
+                    item =>
+                        item.cost_date === date &&
+                        item.provider === provider
+                );
+
+                return record
+                    ? Number(record.effective_cost)
+                    : null;
+            }),
+            borderColor: providerColors[provider] || "#64748b",
+            backgroundColor: "transparent",
+            tension: 0.3,
+            spanGaps: false
+        }))
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+            x: {
+                ticks: {
+                    maxTicksLimit: 12
+                }
+            }
+        }
+    }
+});
+
+
+            // Provider cost chart
+
+            new Chart(document.getElementById("providerChart"), {
+                type: "doughnut",
+                data: {
+                    labels: providerCosts.map(item => item.provider),
+                    datasets: [{
+                        data: providerCosts.map(
+                            item => item.effective_cost
+                        )
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false
+                }
+            });
+
+            // Service category chart
+
+            const serviceTotals = {};
+
+            serviceCosts.forEach(item => {
+                const category = item.service_category;
+
+                serviceTotals[category] =
+                    (serviceTotals[category] || 0) +
+                    Number(item.effective_cost || 0);
+            });
+
+            const serviceLabels = Object.keys(serviceTotals).sort(
+                (a, b) => serviceTotals[b] - serviceTotals[a]
+            );
+
+            new Chart(document.getElementById("serviceChart"), {
+                type: "bar",
+                data: {
+                    labels: serviceLabels,
+                    datasets: [{
+                        label: "Effective Cost",
+                        data: serviceLabels.map(
+                            category => serviceTotals[category]
+                        ),
+                        backgroundColor: "#0d9488"
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    indexAxis: "y"
+                }
+            });
+
+            // Daily active users chart
+
+            new Chart(document.getElementById("dauChart"), {
+                type: "line",
+                data: {
+                    labels: dauData.map(item => item.event_date),
+                    datasets: [{
+                        label: "Daily Active Users",
+                        data: dauData.map(
+                            item => item.daily_active_users
+                        ),
+                        borderColor: "#9333ea",
+                        backgroundColor: "rgba(147,51,234,0.12)",
+                        fill: true,
+                        tension: 0.3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false
+                }
+            });
+
+// Daily cost per active user
+
+const dailyUnitProviders = [
+    ...new Set(dailyUnitData.map(item => item.provider))
+];
+
+const dailyUnitColors = {
+    AWS: "#2563eb",
+    Microsoft: "#f43f5e"
+};
+
+new Chart(document.getElementById("dailyUnitChart"), {
+    type: "line",
+    data: {
+        labels: [...new Set(
+            dailyUnitData.map(item => item.cost_date)
+        )].sort(),
+
+        datasets: dailyUnitProviders.map(provider => {
+            const providerRecords = dailyUnitData.filter(
+                item => item.provider === provider
+            );
+
+            const dates = [...new Set(
+                dailyUnitData.map(item => item.cost_date)
+            )].sort();
+
+            return {
+                label: provider,
+                data: dates.map(date => {
+                    const record = providerRecords.find(
+                        item => item.cost_date === date
+                    );
+
+                    return record
+                        ? record.daily_cost_per_active_user
+                        : null;
+                }),
+                borderColor: dailyUnitColors[provider] || "#64748b",
+                tension: 0.3,
+                spanGaps: false
+            };
+        })
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+            y: {
+                title: {
+                    display: true,
+                    text: "Cost per active user ($)"
+                }
+            }
+        }
+    }
+});
+
+
+// Monthly cost per active user
+
+new Chart(document.getElementById("monthlyUnitChart"), {
+    type: "bar",
+    data: {
+        labels: monthlyUnitData.map(
+            item => item.provider + " - " + item.cost_month
+        ),
+        datasets: [{
+            label: "Monthly Cost per Active User ($)",
+            data: monthlyUnitData.map(
+                item => item.monthly_cost_per_active_user
+            ),
+            backgroundColor: ["#2563eb", "#f43f5e"]
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+            y: {
+                beginAtZero: true,
+                title: {
+                    display: true,
+                    text: "Cost per active user ($)"
+                }
+            }
+        }
+    }
+});
+
+
+// Monthly cloud spending chart
+
+const monthlyTotals = {};
+
+dailyCosts.forEach(item => {
+    const month = item.cost_date.substring(0, 7);
+    const provider = item.provider;
+
+    if (!monthlyTotals[month]) {
+        monthlyTotals[month] = {};
+    }
+
+    monthlyTotals[month][provider] =
+        (monthlyTotals[month][provider] || 0) +
+        Number(item.effective_cost || 0);
+});
+
+const monthlyLabels = Object.keys(monthlyTotals).sort();
+
+const monthlyProviders = [
+    ...new Set(dailyCosts.map(item => item.provider))
+];
+
+new Chart(document.getElementById("monthlyCostChart"), {
+    type: "bar",
+    data: {
+        labels: monthlyLabels,
+        datasets: monthlyProviders.map(provider => ({
+            label: provider,
+            data: monthlyLabels.map(month =>
+                monthlyTotals[month][provider] ?? null
+            ),
+            backgroundColor:
+                provider === "AWS" ? "#2563eb" : "#f43f5e"
+        }))
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+            x: {
+                title: {
+                    display: true,
+                    text: "Billing Month"
+                }
+            },
+            y: {
+                beginAtZero: true,
+                title: {
+                    display: true,
+                    text: "Effective Cloud Cost ($)"
+                }
+            }
+        }
+    }
+});
+
+// Cloud spending by account
+
+const accountLabels = accountCosts.map(
+    item => `${item.provider} - ${item.account_id}`
+);
+
+const accountValues = accountCosts.map(
+    item => Number(item.effective_cost || 0)
+);
+
+new Chart(document.getElementById("accountCostChart"), {
+    type: "bar",
+    data: {
+        labels: accountLabels,
+        datasets: [{
+            label: "Effective Cloud Cost ($)",
+            data: accountValues,
+            backgroundColor: "#6366f1"
+        }]
+    },
+    options: {
+        indexAxis: "y",
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: {
+                display: false
+            }
+        },
+        scales: {
+            x: {
+                beginAtZero: true,
+                title: {
+                    display: true,
+                    text: "Effective Cloud Cost ($)"
+                }
+            }
+        }
+    }
+});
+
+
+
+
+            document.getElementById("status").textContent =
+                "Dashboard data loaded successfully.";
+
+        } catch (error) {
+            console.error(error);
+
+            document.getElementById("status").textContent =
+                "Unable to load dashboard data. Check whether the API is running.";
+        }
+    }
+
+    loadDashboard();
+</script>
+
+</body>
+</html>
